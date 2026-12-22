@@ -2607,7 +2607,12 @@ class ArgosControlPanel(tk.Tk):
         )
         ramp_samples = []
         balance_samples = []
+        tof_replies = {}
         for line in self.system_test_lines:
+            for response in line.splitlines():
+                tof_side = re.match(r"^TOF\s+(LEFT|RIGHT)\s*\|", response)
+                if tof_side:
+                    tof_replies[tof_side[1]] = response
             ramp_match = ramp_pattern.search(line)
             if ramp_match:
                 side, direction, command, l_denc, r_denc, l_rpm, r_rpm = ramp_match.groups()
@@ -2643,10 +2648,26 @@ class ArgosControlPanel(tk.Tk):
         checks.append(("I2C", "PASS" if "DEVICE FOUND" in self.last_i2c_var.get() or "cihaz" in self.last_i2c_var.get().lower() else "CHECK",
                        self.last_i2c_var.get()))
         checks.append(("IMU", "PASS" if self.mpu_var.get() == "OK" else "CHECK", self.mpu_var.get()))
-        checks.append(("ToF Left", "PASS" if "mm" in self.tof_left_var.get() or "OK" in self.tof_left_var.get() else "CHECK",
-                       self.tof_left_var.get()))
-        checks.append(("ToF Right", "PASS" if "mm" in self.tof_right_var.get() or "OK" in self.tof_right_var.get() else "CHECK",
-                       self.tof_right_var.get()))
+        for side, address in (("LEFT", "0x30"), ("RIGHT", "0x31")):
+            response = tof_replies.get(side)
+            status = "CHECK"
+            if response is None:
+                detail = f"{address} | No direct TOF {side} reply in this test run"
+            else:
+                fields = [field.strip() for field in response.split("|")]
+                measurement = next((re.fullmatch(r"RANGE:OK\s+([0-9]+)\s+mm", field)
+                                    for field in fields if field.startswith("RANGE:")), None)
+                if f"ADDR {address}" not in fields:
+                    reason = f"Missing or unexpected sensor address (expected {address})"
+                elif "STATUS:OK" not in fields:
+                    reason = "Sensor STATUS:OK not confirmed"
+                elif measurement is None or int(measurement[1]) <= 0:
+                    reason = "Missing or invalid positive RANGE:OK measurement"
+                else:
+                    status = "PASS"
+                    reason = f"Valid range {measurement[1]} mm"
+                detail = f"{reason} | {response}"
+            checks.append((f"ToF {side.title()}", status, detail))
         checks.append(("Motor Safety", "PASS" if self.motor_state.get("safe") in ("STOP", "TIMEOUT_STOP") else "CHECK",
                        f"SAFE:{self.motor_state.get('safe', '-')}"))
         left_active = [abs(row["left_delta"]) for row in ramp_samples if row["side"] == "LEFT"]

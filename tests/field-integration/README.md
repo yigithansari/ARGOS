@@ -4,6 +4,7 @@
 
 - [Phase 02 exit report](../reports/2026-11-25_Phase02_Exit_Report.md)
 - [Phase 03 baseline verification](../reports/2026-11-25_Phase03_Baseline_Report.md)
+- [Motor Board RevA design review and ToF report verification](../reports/2026-12-22_RevA_Review_and_ToF_Report_Verification.md)
 
 ## October Field Link Baseline
 
